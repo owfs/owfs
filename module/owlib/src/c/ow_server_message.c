@@ -380,22 +380,31 @@ static ZERO_OR_ERROR Directory_Element( char * current_file, struct directory_el
 
 	if (SpecifiedRemoteBus(des->pn_whole_directory)) {
 		// Specified remote bus, add the bus to the path (in front)
-		int path_length = strlen(current_file);
-		char BigBuffer[path_length + 12];
-		int sn_ret ;
-		char * no_leading_slash = &current_file[(current_file[0] == '/') ? 1 : 0] ;
-		UCLIBCLOCK ;
-		sn_ret = snprintf(BigBuffer, path_length + 11, "/bus.%d/%s",in->index, no_leading_slash ) ;
-		UCLIBCUNLOCK ;
-		if (sn_ret < 0) {
-			return -EINVAL ;
+		char BigBuffer[PATH_MAX + 1];
+		int sn_ret;
+		char *no_leading_slash =
+			&current_file[(current_file[0] == '/') ? 1 : 0];
+
+		UCLIBCLOCK;
+		sn_ret = snprintf(BigBuffer, sizeof(BigBuffer),
+				  "/bus.%d%s%s%s",
+				  in->index,
+				  des->pn_whole_directory->path_to_server,
+				  (des->pn_whole_directory->path_to_server[0] == '/' &&
+				   des->pn_whole_directory->path_to_server[1] == '\0') ? "" : "/",
+				  no_leading_slash);
+		UCLIBCUNLOCK;
+
+                if (sn_ret < 0 || (size_t)sn_ret >= sizeof(BigBuffer)) {
+			return -EINVAL;
 		}
+
 		ret = FS_ParsedName_BackFromRemote(BigBuffer, pn_directory_element);
 	} else {
 		ret = FS_ParsedName_BackFromRemote(current_file, pn_directory_element);
 	}
 
-	if ( ret < 0 ) {
+	if ( ret != 0 ) {
 		DirblobPoison( &(des->db) ); // don't cache a mistake
 		return ret;
 	}
